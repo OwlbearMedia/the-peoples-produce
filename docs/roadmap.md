@@ -1,28 +1,36 @@
 # Roadmap
 
-## Phase 1: one DWC bucket (current)
+## Phase 1: RDWC control bucket and site 1 (current)
 
-- [x] Firmware for `dwc-1` with Reservoir A: pH, EC, water temperature, level, auto
-      top-off, pH-down dosing, crop profiles, alarms
-- [x] Firmware compile-tested with Reservoir B enabled
+Built out of sight first; furniture comes once it runs reliably.
+
+- [x] Firmware for `rdwc-1`: pH, EC, water temperature, level, auto top-off, pH-down
+      dosing, circulation with flow check and site overflow stop, per-site crops,
+      alarms
+- [x] Firmware compile-tested with site 2 enabled
 - [x] Sourced crop database with generated crop profiles
-- [ ] Buy the parts ([hardware/dwc-node.md](hardware/dwc-node.md#parts-phase-1))
-- [ ] Build and bench test
+- [ ] Buy the parts ([hardware/rdwc-node.md](hardware/rdwc-node.md#parts-phase-1))
+- [ ] Plumb, leak-test with plain water, build and bench test
 - [ ] Calibrate and commission ([control-logic.md](control-logic.md#commissioning))
 - [ ] Home Assistant dashboard and alerts ([home-assistant.md](home-assistant.md))
 - [ ] Run a full tomato cycle and tune the defaults
 
-## Phase 2: second DWC bucket
+## Phase 2: RDWC site 2
 
-- [ ] Set addresses on Reservoir B's EZO-pH and EC sensor
-- [ ] Wire to the reserved pins and enable `reservoir_b` in `dwc-1.yaml`
-- [ ] Calibrate and commission
+- [ ] Plumb site 2 and rebalance the feeds ([extending.md](extending.md#adding-a-site-to-an-rdwc-loop))
+- [ ] Enable `site_2` in `rdwc-1.yaml` and choose its crop
+- [ ] Retune the pH-down dose time for the larger volume
+
+## Furniture
+
+- [ ] Design furniture around the proven loop (outside this repo; see
+      [decision 11](decisions.md#11-one-repo-growing-into-general-open-source-firmware))
 
 ## Phase 3: NFT node
 
 - [ ] Choose the location and layout
-- [ ] `circulation_pump.yaml` and `flow_hall.yaml` modules, `nft_reservoir.yaml` bundle
-      ([extending.md](extending.md#planned-nft-nft_reservoiryaml))
+- [ ] `nft_reservoir.yaml` bundle, reusing the circulation and flow modules, with an
+      NFT-specific no-flow policy ([extending.md](extending.md#planned-nft-nft_reservoiryaml))
 - [ ] `docs/hardware/nft-node.md` and `esphome/nft-1.yaml`
 
 ## Later ideas

@@ -17,8 +17,10 @@ Keep packages, the crop database and tools generic. Anything true of only one
 physical build belongs in its node config (`esphome/<node>.yaml`) or
 `docs/hardware/`.
 
-Current state: phase 1, one DWC reservoir (`res_a`) on node `dwc-1`. Reservoir B is
-written but commented out. An NFT node is planned. See [docs/roadmap.md](docs/roadmap.md).
+Current state: phase 1, an RDWC loop on node `rdwc-1`: one reservoir (`res`, the
+control bucket) with site 1. Site 2 is written but commented out as a planned block.
+An NFT node is planned. See [docs/roadmap.md](docs/roadmap.md). Key terms (reservoir,
+site, loop): [docs/architecture.md](docs/architecture.md#overview).
 
 ## Read before changing things
 
@@ -26,10 +28,10 @@ written but commented out. An NFT node is planned. See [docs/roadmap.md](docs/ro
 |---|---|
 | Anything | [docs/architecture.md](docs/architecture.md) (design rules), [docs/decisions.md](docs/decisions.md) |
 | ESPHome YAML | [docs/esphome.md](docs/esphome.md) (package contract, conventions) |
-| Pumps, dosing, top-off, alarms | [docs/control-logic.md](docs/control-logic.md), [docs/safety.md](docs/safety.md) |
+| Pumps, circulation, dosing, top-off, alarms | [docs/control-logic.md](docs/control-logic.md), [docs/safety.md](docs/safety.md) |
 | Sensors or probes | [docs/sensors-and-isolation.md](docs/sensors-and-isolation.md) |
-| Pins, wiring, addresses | [docs/hardware/dwc-node.md](docs/hardware/dwc-node.md) |
-| New reservoir, node, system type or module | [docs/extending.md](docs/extending.md) |
+| Pins, wiring, plumbing, addresses | [docs/hardware/rdwc-node.md](docs/hardware/rdwc-node.md) |
+| New site, reservoir, node, system type or module | [docs/extending.md](docs/extending.md) |
 | Crop targets or the crop database | [docs/crop-profiles.md](docs/crop-profiles.md) (research rules) |
 | A deferred feature (e.g. dissolved oxygen) | [docs/research/](docs/README.md#research-notes) |
 
@@ -38,13 +40,14 @@ Full index: [docs/README.md](docs/README.md).
 ## Repository map
 
 ```
-esphome/dwc-1.yaml               node config (board, pins, bundles)
+esphome/rdwc-1.yaml              node config (board, pins, bundles, sites)
+esphome/examples/                validated configs for system types not built here
 esphome/packages/node/           per-node packages (base, buses, tank, leak)
 esphome/packages/reservoir/      per-reservoir modules, IDs prefixed ${res}_
 esphome/packages/systems/        bundles composing modules into a system type
 esphome/secrets.yaml.example     template; real secrets.yaml is git-ignored
 crops/crops.yaml                 sourced crop database (source of truth for profiles)
-tools/gen_crop_profiles.py       generates crop_profile.yaml and the docs table from it
+tools/gen_crop_profiles.py       generates site_crop.yaml and the docs tables from it
 tools/validate.sh                check generated files, validate (optionally compile) nodes
 tools/dfrobot_rs485.py           bench tool for DFRobot RS485 sensors
 docs/                            documentation for people and agents
@@ -71,7 +74,8 @@ floor or kill plants. Never do these without the user explicitly asking:
 
 - Change a pump `restore_mode` from `ALWAYS_OFF`.
 - Remove, bypass or lengthen a pump watchdog script.
-- Remove an interlock (leak, top-off tank low, level fault) or a rate limit.
+- Remove an interlock (leak, top-off tank low, level fault, site overflow,
+  circulating), the circulation flow check, or a rate limit.
 - Set `reboot_timeout` on `api` or `wifi` to anything but `0s`. A reboot clears the
   RAM rate-limit counters.
 - Move control logic from the node into Home Assistant. Control must work offline.
@@ -88,7 +92,7 @@ New actuators follow the checklist in [docs/extending.md](docs/extending.md#addi
 - New problem sensors: `device_class: problem`, and add them to the status roll-up in
   the system bundle.
 - Crop data lives only in `crops/crops.yaml`. Never edit the generated
-  `esphome/packages/reservoir/crop_profile.yaml` or the generated table in
+  `esphome/packages/reservoir/site_crop.yaml` or the generated tables in
   `docs/crop-profiles.md`; regenerate them.
 - Adding crop data: follow the research rules in
   [docs/crop-profiles.md](docs/crop-profiles.md#research-rules). Cite only what you

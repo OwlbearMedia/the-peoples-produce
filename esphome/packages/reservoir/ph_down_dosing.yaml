@@ -5,13 +5,15 @@
 #   - the pH reading is valid and has stayed above target + deadband
 #   - the mix time has passed since the last dose and since the last top-off
 #   - the top-off pump is not running and the floor is dry
+#   - the solution is mixing normally (${res}_mixing_ok), so a dose reaches the roots
 #   - the hourly and daily dose limits have not been reached
 #
 # Vars: res, res_name, ph_down_pump_pin
 # Requires: ${res}_ph, ${res}_ph_fault (reservoir/ph_ezo.yaml),
 #           ${res}_ph_target, ${res}_ph_deadband (reservoir/core.yaml),
 #           ${res}_topoff_pump, ${res}_last_topoff_ms (reservoir/topoff_pump.yaml),
-#           floor_leak (node/leak_sensor.yaml)
+#           floor_leak (node/leak_sensor.yaml),
+#           ${res}_mixing_ok (always on for DWC; circulation_pump.yaml for RDWC)
 # Provides: ${res}_ph_down_pump, ${res}_ph_dose, ${res}_ph_dosing_limit
 
 globals:
@@ -157,6 +159,7 @@ interval:
               if (now - id(${res}_last_ph_dose_ms) < mix_ms) return false;
               if (now - id(${res}_last_topoff_ms) < mix_ms) return false;
               if (id(${res}_topoff_pump).state || id(floor_leak).state) return false;
+              if (!id(${res}_mixing_ok).state) return false;
               if (id(${res}_ph_doses_hour) >= (int) id(${res}_ph_max_doses_hour).state) return false;
               if (id(${res}_ph_doses_day) >= (int) id(${res}_ph_max_doses_day).state) return false;
               return true;

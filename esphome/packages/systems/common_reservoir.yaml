@@ -1,0 +1,52 @@
+# The parts every reservoir has, whatever the system type: setpoints and crop
+# combining, pH and EC monitoring, level switches, auto top-off and pH-down dosing.
+# System bundles (dwc_reservoir.yaml, rdwc_loop.yaml) include this and add their own
+# parts and status roll-up.
+#
+# Vars: res, res_name, ph_i2c_address, ec_modbus_address,
+#       level_low_pin, level_high_pin, topoff_pump_pin, ph_down_pump_pin
+# Requires: ${res}_mixing_ok from the including bundle;
+#           node packages i2c, rs485, topoff_tank, leak_sensor
+
+packages:
+  core: !include
+    file: ../reservoir/core.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+  crop_sites: !include
+    file: ../reservoir/crop_sites.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+  ph: !include
+    file: ../reservoir/ph_ezo.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+      ph_i2c_address: ${ph_i2c_address}
+  ec: !include
+    file: ../reservoir/ec_dfrobot_rs485.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+      ec_modbus_address: ${ec_modbus_address}
+  level: !include
+    file: ../reservoir/level_dual_switch.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+      level_low_pin: ${level_low_pin}
+      level_high_pin: ${level_high_pin}
+  topoff: !include
+    file: ../reservoir/topoff_pump.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+      topoff_pump_pin: ${topoff_pump_pin}
+  ph_dosing: !include
+    file: ../reservoir/ph_down_dosing.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+      ph_down_pump_pin: ${ph_down_pump_pin}

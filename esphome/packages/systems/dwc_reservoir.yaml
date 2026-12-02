@@ -1,5 +1,6 @@
-# One deep water culture (DWC) reservoir: pH and EC monitoring, crop profile and
-# setpoints, auto top-off and automatic pH-down dosing.
+# One deep water culture (DWC) reservoir: a single bucket that is both the reservoir
+# and the plant site. pH and EC monitoring, crop profile and setpoints, auto top-off
+# and automatic pH-down dosing.
 #
 # Include once per reservoir from a node file, each with its own vars and pins.
 #
@@ -11,47 +12,38 @@
 # Requires node packages: i2c, rs485, topoff_tank, leak_sensor
 
 packages:
-  core: !include
-    file: ../reservoir/core.yaml
-    vars:
-      res: ${res}
-      res_name: ${res_name}
-  crop_profile: !include
-    file: ../reservoir/crop_profile.yaml
-    vars:
-      res: ${res}
-      res_name: ${res_name}
-  ph: !include
-    file: ../reservoir/ph_ezo.yaml
+  common: !include
+    file: common_reservoir.yaml
     vars:
       res: ${res}
       res_name: ${res_name}
       ph_i2c_address: ${ph_i2c_address}
-  ec: !include
-    file: ../reservoir/ec_dfrobot_rs485.yaml
-    vars:
-      res: ${res}
-      res_name: ${res_name}
       ec_modbus_address: ${ec_modbus_address}
-  level: !include
-    file: ../reservoir/level_dual_switch.yaml
-    vars:
-      res: ${res}
-      res_name: ${res_name}
       level_low_pin: ${level_low_pin}
       level_high_pin: ${level_high_pin}
-  topoff: !include
-    file: ../reservoir/topoff_pump.yaml
-    vars:
-      res: ${res}
-      res_name: ${res_name}
       topoff_pump_pin: ${topoff_pump_pin}
-  ph_dosing: !include
-    file: ../reservoir/ph_down_dosing.yaml
+      ph_down_pump_pin: ${ph_down_pump_pin}
+  # The bucket is its own single site.
+  crop: !include
+    file: ../reservoir/site_crop.yaml
     vars:
       res: ${res}
-      res_name: ${res_name}
-      ph_down_pump_pin: ${ph_down_pump_pin}
+      site: crop
+      site_name: ${res_name}
+      site_index: "0"
+
+binary_sensor:
+  # The air stone keeps a DWC bucket mixed, so top-off and dosing never wait on it.
+  - platform: template
+    id: ${res}_mixing_ok
+    internal: true
+    lambda: return true;
+
+  - platform: template
+    id: ${res}_needs_attention
+    name: "${res_name} needs attention"
+    device_class: problem
+    lambda: return id(${res}_status).state != "OK";
 
 # One summary per reservoir, so dashboards and alerts only need to watch two entities.
 # Keep this list in step with the problem sensors of the packages above.
@@ -77,10 +69,3 @@ text_sensor:
       add(id(${res}_water_low).state, "water low");
       add(id(${res}_topoff_problem).state, "top-off problem");
       return s.empty() ? std::string("OK") : s;
-
-binary_sensor:
-  - platform: template
-    id: ${res}_needs_attention
-    name: "${res_name} needs attention"
-    device_class: problem
-    lambda: return id(${res}_status).state != "OK";

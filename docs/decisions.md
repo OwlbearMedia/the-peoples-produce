@@ -92,7 +92,7 @@ ones sold as finished products. Rather than keep this repo about one household's
 systems and extract a general project later, this repo grows in that direction:
 
 - The firmware is already split into generic parts (packages, crop database, tools,
-  most docs) and parts specific to one build (node configs like `esphome/dwc-1.yaml`
+  most docs) and parts specific to one build (node configs like `esphome/rdwc-1.yaml`
   and `docs/hardware/`). Keep it that way: anything only true of one physical build
   goes in its node config or hardware doc.
 - The first builds stay in the repo as prototypes and reference designs.
@@ -128,3 +128,50 @@ requires distributed versions to stay open under the same terms.
   who obtained them. Everything from this change on is GPL.
 - Contributions are accepted under the same license.
 
+
+## 13. RDWC instead of separate DWC buckets
+
+The first build was going to be two independent 5 gal DWC buckets on one node, each
+with its own pH and EC sensors and pumps. It's now a recirculating DWC loop: a 5 gal
+control bucket between two 5 gal sites, sharing one solution
+([hardware/rdwc-node.md](hardware/rdwc-node.md)).
+
+- **One sensor set per loop.** The probes, level switches, top-off and pH-down live in
+  the control bucket, so a second site costs a bucket and plumbing (about $35) instead
+  of a full sensor set and pumps (about $400).
+- **Steadier solution.** About three times the volume, so each dose and each day's
+  drinking moves pH and EC less.
+- **New failure modes, handled on the node.** The circulation pump becomes critical, and
+  a blocked return can overflow the sites. A flow check and a site overflow switch stop
+  the pump ([control-logic.md](control-logic.md#circulation-rdwc)).
+- **Shared water.** Root disease spreads to every site, and all sites must grow crops
+  that tolerate one solution (decision 14).
+
+The DWC bundle stays, validated through `esphome/examples/dwc-single.yaml`, since
+single-bucket DWC is common and the project aims to support it.
+
+## 14. Per-site crops, running on their overlap
+
+Sites on one loop share a solution, but the plan includes growing tomatoes in one
+site and peppers or brassicas in the other. Each site therefore has its own crop
+select. The loop's pH target, pH alarm band and EC limits come from where all the
+chosen crops' ranges overlap. If they overlap by less than 0.3 pH or 0.2 mS/cm, the
+setpoints are left alone and a **crop conflict** alarm is raised rather than picking a
+compromise nobody asked for. A DWC bucket is a reservoir with a single site, so it uses
+the same mechanism.
+
+The generator also publishes a table of which crops can share a solution
+([crop-profiles.md](crop-profiles.md#which-crops-can-share-one-solution)).
+
+## 15. 12 V DC inline circulation pump, switched by the node
+
+- **Switched by the node, not a smart plug.** The overflow and no-flow stops must work
+  without Home Assistant (design rule 1). A mains pump on a smart plug would make
+  them depend on the hub. A 12 V pump also keeps the node within design rule 5.
+- **Inline, outside the water.** It keeps the pump's electronics out of the solution
+  (no leakage path into the water the probes measure) and most of its heat out of the
+  water too. It sits below the water line, fed from a bulkhead, so it needs no
+  self-priming.
+- **Continuous duty changes the safety model.** A maximum on-time watchdog makes no
+  sense for a pump meant to run all the time. Instead, interlocks (leak, site
+  overflow) and a flow check with one automatic restart and a latched fault stop it.

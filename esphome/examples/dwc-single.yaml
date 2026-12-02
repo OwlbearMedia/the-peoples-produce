@@ -1,0 +1,41 @@
+# Example: a single-bucket DWC system. Not a physical build in this project; it keeps
+# the DWC bundle validated (tools/validate.sh checks examples too) and is a starting
+# point for anyone building one. Copy it next to the other node configs, set the name
+# and pins, and change the include paths from ../packages to packages.
+#
+# Pins follow the same ESP32 DevKit layout as rdwc-1 (docs/hardware/rdwc-node.md).
+
+substitutions:
+  node_name: dwc-example
+  node_friendly_name: "DWC example"
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+packages:
+  base: !include ../packages/node/base.yaml
+  i2c: !include ../packages/node/i2c.yaml
+  rs485: !include ../packages/node/rs485.yaml
+  climate: !include ../packages/node/climate_sht4x.yaml
+  topoff_tank: !include
+    file: ../packages/node/topoff_tank.yaml
+    vars:
+      topoff_tank_low_pin: GPIO18
+  leak: !include
+    file: ../packages/node/leak_sensor.yaml
+    vars:
+      leak_pin: GPIO19
+
+  reservoir_a: !include
+    file: ../packages/systems/dwc_reservoir.yaml
+    vars:
+      res: res_a
+      res_name: "Reservoir A"
+      ph_i2c_address: "99"
+      ec_modbus_address: "1"
+      level_low_pin: GPIO32
+      level_high_pin: GPIO33
+      topoff_pump_pin: GPIO25
+      ph_down_pump_pin: GPIO26

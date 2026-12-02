@@ -4,8 +4,10 @@
 
 ```
 esphome/
-├── dwc-1.yaml                 node config: board, pins, which bundles
+├── rdwc-1.yaml                node config: board, pins, which bundles, sites
 ├── secrets.yaml.example       copy to secrets.yaml (git-ignored)
+├── examples/
+│   └── dwc-single.yaml        single-bucket DWC; validated, not a physical build
 └── packages/
     ├── node/                  once per node
     │   ├── base.yaml          name, Wi-Fi, API, OTA, health entities
@@ -16,14 +18,22 @@ esphome/
     │   └── leak_sensor.yaml   floor leak probe (floor_leak)
     ├── reservoir/             once per reservoir, keyed by ${res}
     │   ├── core.yaml          setpoints
-    │   ├── crop_profile.yaml  crop profile select (GENERATED from crops/crops.yaml)
+    │   ├── crop_sites.yaml    combines the sites' crops into setpoints; crop conflict
+    │   ├── site_crop.yaml     one site's crop select (GENERATED from crops/crops.yaml)
     │   ├── ph_ezo.yaml        Atlas EZO-pH
     │   ├── ec_dfrobot_rs485.yaml  DFRobot SEN0707 EC and water temperature
     │   ├── level_dual_switch.yaml two level switches
     │   ├── topoff_pump.yaml   auto top-off
-    │   └── ph_down_dosing.yaml    pH-down dosing
+    │   ├── ph_down_dosing.yaml    pH-down dosing
+    │   ├── circulation_pump.yaml  continuous circulation pump, flow check
+    │   ├── flow_hall.yaml     Hall-effect flow sensor
+    │   └── site_overflow.yaml high-water switch on a site
     └── systems/
-        └── dwc_reservoir.yaml one DWC reservoir = core + crop profile + ph + ec + level + topoff + dosing
+        ├── common_reservoir.yaml  what every reservoir has: core, crop sites, pH, EC,
+        │                          level, top-off, dosing
+        ├── dwc_reservoir.yaml     single-bucket DWC = common + one site + status
+        └── rdwc_loop.yaml         RDWC loop = common + flow + circulation + overflow
+                                   + status; the node file adds its sites
 ```
 
 The layers are explained in [architecture.md](architecture.md#firmware-layers).
@@ -48,13 +58,18 @@ A missing requirement fails at compile time, which is intended.
   `restore_value: true` and `entity_category: config`.
 - **Automation switches:** template switches with `restore_mode: RESTORE_DEFAULT_OFF`,
   so a new node starts with automation off.
-- **Pump outputs:** `restore_mode: ALWAYS_OFF` and a watchdog script. See
+- **Pump outputs:** `restore_mode: ALWAYS_OFF`. Pumps that run briefly get a watchdog
+  script; continuous pumps get interlocks and a flow check. See
   [control-logic.md](control-logic.md#safety-layers).
+- **Sites:** a node includes `reservoir/site_crop.yaml` once per site, with `site`,
+  `site_name` and a `site_index` (0-5) unique within the reservoir.
+- **`${res}_mixing_ok`:** every bundle must provide it. Top-off and dosing wait on it:
+  always true for DWC, "circulating" for RDWC.
 - **Problem sensors:** template `binary_sensor` with `device_class: problem`. Add new
   ones to the bundle's status roll-up.
 - **Units:** EC in mS/cm, temperature in °C.
 - **Defaults for vars:** use a `defaults:` block in the package (see `i2c.yaml`).
-- **Generated files:** `crop_profile.yaml` comes from `tools/gen_crop_profiles.py`.
+- **Generated files:** `site_crop.yaml` comes from `tools/gen_crop_profiles.py`.
   Change `crops/crops.yaml` and regenerate; never edit the output.
 
 ## Validate, build and flash
@@ -66,14 +81,14 @@ tools/validate.sh
 ```
 
 It checks that the generated crop profiles are current, then validates every node
-config with throwaway secrets, using the ESPHome version pinned in the script. Add
+config and example with throwaway secrets, using the ESPHome version pinned in the script. Add
 `--compile` to also build the firmware. That checks all C++ lambdas; the first build
 downloads the toolchain and takes several minutes.
 
 To flash a real node, create `esphome/secrets.yaml` from the example, then:
 
 ```bash
-uvx --from esphome==2026.9.1 esphome run esphome/dwc-1.yaml
+uvx --from esphome==2026.9.1 esphome run esphome/rdwc-1.yaml
 ```
 
 The first flash is over USB; later ones can go over Wi-Fi (OTA). The Home Assistant
@@ -81,14 +96,14 @@ ESPHome add-on works too: copy the `esphome/` directory into its config folder.
 
 ## Planned blocks
 
-Hardware that is designed but not built yet (like Reservoir B on `dwc-1`) stays in the
+Hardware that is designed but not built yet (like site 2 on `rdwc-1`) stays in the
 node config as a commented-out block between markers:
 
 ```yaml
-  # BEGIN PLANNED: reservoir_b
-  # reservoir_b: !include
-  #   file: packages/systems/dwc_reservoir.yaml
-  # END PLANNED: reservoir_b
+  # BEGIN PLANNED: site_2
+  # site_2: !include
+  #   file: packages/reservoir/site_crop.yaml
+  # END PLANNED: site_2
 ```
 
 `tools/validate.sh` also validates (and with `--compile`, builds) a copy of the node
@@ -112,7 +127,7 @@ Checked against the ESPHome 2026.9 source; recheck when upgrading.
   `size()`.
 - **Template select restore:** `restore_value: true` stores the option's index, not
   its name. Changing the option list relabels restored selects, which is why
-  `crop_profile.yaml` restores by name instead.
+  `site_crop.yaml` restores by name instead.
 - **`set_action` vs restore:** `set_action` runs only when the select is changed, not
   when its value is restored at boot.
 - **Package merging:** when packages are combined, dictionaries merge and lists are
@@ -120,3 +135,8 @@ Checked against the ESPHome 2026.9 source; recheck when upgrading.
   `esphome: on_boot:` hooks or sensors without overwriting each other.
 - **Package vars:** `vars` passed to an `!include` work in nested includes, and a
   package can set fallbacks with a top-level `defaults:` block.
+- **Globals with array types:** `initial_value: "{}"` on a `std::array` global fails to
+  compile (ambiguous between `GlobalsComponent`'s constructors). Leave `initial_value`
+  out: the value is zero-initialized.
+- **Script parameters:** a script can declare `parameters:` and be called with
+  `script.execute: {id: ..., <param>: value}`, as `crop_sites.yaml` does.

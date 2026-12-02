@@ -1,0 +1,87 @@
+# One recirculating deep water culture (RDWC) loop: a control bucket plus plant sites,
+# all sharing one nutrient solution. A pump in the control bucket feeds the sites, and
+# they drain back by gravity through a bottom manifold.
+#
+# The control bucket is the reservoir: probes, level switches, top-off and pH-down
+# all act there. Adds a circulation pump with a flow check, and a high-water switch on
+# a site that stops the pump if the return blocks.
+#
+# Sites are included by the node file, one reservoir/site_crop.yaml each, so the
+# number of sites can change without touching this bundle. The loop's setpoints come
+# from where the sites' crops overlap (reservoir/crop_sites.yaml).
+#
+# Vars: res, res_name, ph_i2c_address, ec_modbus_address,
+#       level_low_pin, level_high_pin, topoff_pump_pin, ph_down_pump_pin,
+#       circulation_pump_pin, flow_pin, site_overflow_pin,
+#       flow_pulses_per_liter (optional)
+# Requires node packages: i2c, rs485, topoff_tank, leak_sensor
+
+defaults:
+  flow_pulses_per_liter: "450"
+
+packages:
+  common: !include
+    file: common_reservoir.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+      ph_i2c_address: ${ph_i2c_address}
+      ec_modbus_address: ${ec_modbus_address}
+      level_low_pin: ${level_low_pin}
+      level_high_pin: ${level_high_pin}
+      topoff_pump_pin: ${topoff_pump_pin}
+      ph_down_pump_pin: ${ph_down_pump_pin}
+  flow: !include
+    file: ../reservoir/flow_hall.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+      flow_pin: ${flow_pin}
+      flow_pulses_per_liter: ${flow_pulses_per_liter}
+  site_overflow: !include
+    file: ../reservoir/site_overflow.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+      site_overflow_pin: ${site_overflow_pin}
+  circulation: !include
+    file: ../reservoir/circulation_pump.yaml
+    vars:
+      res: ${res}
+      res_name: ${res_name}
+      circulation_pump_pin: ${circulation_pump_pin}
+
+binary_sensor:
+  - platform: template
+    id: ${res}_needs_attention
+    name: "${res_name} needs attention"
+    device_class: problem
+    lambda: return id(${res}_status).state != "OK";
+
+# One summary per loop, so dashboards and alerts only need to watch two entities.
+# Keep this list in step with the problem sensors of the packages above.
+text_sensor:
+  - platform: template
+    id: ${res}_status
+    name: "${res_name} status"
+    update_interval: 30s
+    lambda: |-
+      std::string s;
+      auto add = [&s](bool active, const char *label) {
+        if (!active) return;
+        if (!s.empty()) s += ", ";
+        s += label;
+      };
+      add(id(${res}_site_overflow).state, "site overflow");
+      add(id(${res}_circulation_problem).state, "circulation problem");
+      add(id(${res}_ph_fault).state, "pH sensor fault");
+      add(id(${res}_ph_out_of_range).state, "pH out of range");
+      add(id(${res}_ph_dosing_limit).state, "pH dosing limit reached");
+      add(id(${res}_ec_fault).state, "EC sensor fault");
+      add(id(${res}_ec_out_of_range).state, "EC out of range");
+      add(id(${res}_water_temp_too_high).state, "water too warm");
+      add(id(${res}_level_fault).state, "level sensor fault");
+      add(id(${res}_water_low).state, "water low");
+      add(id(${res}_topoff_problem).state, "top-off problem");
+      add(id(${res}_crop_conflict).state, "crops conflict");
+      return s.empty() ? std::string("OK") : s;

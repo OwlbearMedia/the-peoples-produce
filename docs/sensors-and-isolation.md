@@ -14,23 +14,27 @@ The problem is not analog vs. digital. It is **galvanic isolation**.
 
 **At most one non-isolated probe per body of water.** Every other probe in that water
 needs an isolated front end, meaning its power and signal are both isolated from the
-controller.
+controller. An RDWC loop is one body of water: the control bucket and every site are
+connected, so the whole loop gets one sensor set.
 
 Things that do not touch the water electrically don't count: non-contact capacitive
 level switches, Hall-effect flow sensors, and peristaltic pumps (the tubing is an
-insulator).
+insulator). The RDWC circulation pump sits outside the water for the same reason
+([decision 15](decisions.md#15-12-v-dc-inline-circulation-pump-switched-by-the-node)).
 
-Watch for hidden water paths between reservoirs. A tube full of water from a shared
-top-off tank connects the reservoirs electrically. That's why fill lines end above the
+Watch for hidden water paths between separate reservoirs. A tube full of water from a
+shared top-off tank connects them electrically. That's why fill lines end above the
 water surface (an air gap).
 
-## Current sensor choices (per reservoir)
+## Current sensor choices (per reservoir or RDWC loop)
 
 | Measurement | Part | Interface | Isolated | Notes |
 |---|---|---|---|---|
 | pH | Atlas Scientific pH kit: EZO-pH, lab-grade probe, Electrically Isolated EZO Carrier | I2C | Yes | About $175. Ships in UART mode; switch it to I2C first ([calibration.md](calibration.md)). |
 | EC and water temperature | DFRobot SEN0707 RS485 EC, K=10, 10-20000 µS/cm | RS485 Modbus RTU | Assume not | $159. The one non-isolated probe. Accuracy ±1% of full scale = ±0.2 mS/cm. [Register map](hardware/dfrobot-sen0707.md). |
-| Level | XKC-Y25-NPN non-contact capacitive switch ×2 | GPIO | n/a | Stuck to the outside of the bucket. |
+| Level | XKC-Y25-NPN non-contact capacitive switch ×2 | GPIO | n/a | Stuck to the outside of the (control) bucket. |
+| Flow (RDWC) | YF-S201 Hall-effect flow sensor | GPIO pulses | n/a | Only plastic and a magnet touch the water. |
+| Site overflow (RDWC) | XKC-Y25-NPN on a site bucket | GPIO | n/a | Stops the circulation pump. |
 
 Per node: SHT40/SHT45 air temperature and humidity (I2C), one XKC-Y25 on the top-off
 tank, a floor leak probe.
