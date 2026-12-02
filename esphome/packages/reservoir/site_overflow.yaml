@@ -1,0 +1,26 @@
+# High-water switch (XKC-Y25-NPN) on a site bucket, above its normal running level.
+#
+# The classic recirculating flood is a blocked return line: the pump keeps filling the
+# sites until they overflow. Water at this switch stops the circulation pump
+# (reservoir/circulation_pump.yaml). Sites share one water level through the bottom
+# manifold, so one switch, on the site the pump feeds first, covers them all.
+#
+# Vars: res, res_name, site_overflow_pin
+# Provides: ${res}_site_overflow (on = water at the overflow mark)
+
+binary_sensor:
+  - platform: gpio
+    id: ${res}_site_overflow
+    name: "${res_name} site overflow"
+    device_class: problem
+    # The XKC-Y25-NPN pulls the line low when it senses water, hence `inverted`.
+    pin:
+      number: ${site_overflow_pin}
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      # Stop the pump quickly; only clear once the water has stayed down.
+      - delayed_on: 2s
+      - delayed_off: 30s

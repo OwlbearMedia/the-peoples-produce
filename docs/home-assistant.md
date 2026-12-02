@@ -9,18 +9,20 @@ After a node's first flash it shows up under **Settings → Devices & services**
 discovered ESPHome device. Add it and enter the `api_encryption_key` from
 `esphome/secrets.yaml`.
 
-Entity IDs combine the node's friendly name and the entity name. For `dwc-1`
-("DWC 1"):
+Entity IDs combine the node's friendly name and the entity name. For `rdwc-1`
+("RDWC 1"):
 
 | Entity | ID |
 |---|---|
-| Reservoir A pH | `sensor.dwc_1_reservoir_a_ph` |
-| Reservoir A EC | `sensor.dwc_1_reservoir_a_ec` |
-| Reservoir A status | `sensor.dwc_1_reservoir_a_status` |
-| Reservoir A needs attention | `binary_sensor.dwc_1_reservoir_a_needs_attention` |
-| Top-off tank low | `binary_sensor.dwc_1_top_off_tank_low` |
-| Floor leak | `binary_sensor.dwc_1_floor_leak` |
-| Node online | `binary_sensor.dwc_1_status` |
+| Reservoir pH | `sensor.rdwc_1_reservoir_ph` |
+| Reservoir EC | `sensor.rdwc_1_reservoir_ec` |
+| Reservoir flow | `sensor.rdwc_1_reservoir_flow` |
+| Reservoir status | `sensor.rdwc_1_reservoir_status` |
+| Reservoir needs attention | `binary_sensor.rdwc_1_reservoir_needs_attention` |
+| Site 1 crop profile | `select.rdwc_1_site_1_crop_profile` |
+| Top-off tank low | `binary_sensor.rdwc_1_top_off_tank_low` |
+| Floor leak | `binary_sensor.rdwc_1_floor_leak` |
+| Node online | `binary_sensor.rdwc_1_status` |
 
 Check the actual IDs on the device page; Home Assistant may adjust them.
 
@@ -30,9 +32,10 @@ A good layout per reservoir:
 
 - A tile for the **status** text
 - pH and EC history graphs over 24 h, with the target and limits visible
-- Water temperature and level switches
-- A collapsed section with the config entities: crop profile, setpoints, automation
-  switches, calibration and reset buttons
+- Water temperature, flow and level switches
+- Each site's crop select, near the top: it's the setting changed most often
+- A collapsed section with the config entities: setpoints, automation switches,
+  minimum flow, calibration and reset buttons
 
 ## Alerts
 
@@ -45,12 +48,12 @@ mode: queued
 triggers:
   - trigger: state
     entity_id:
-      - binary_sensor.dwc_1_reservoir_a_needs_attention
-      - binary_sensor.dwc_1_top_off_tank_low
-      - binary_sensor.dwc_1_floor_leak
+      - binary_sensor.rdwc_1_reservoir_needs_attention
+      - binary_sensor.rdwc_1_top_off_tank_low
+      - binary_sensor.rdwc_1_floor_leak
     to: "on"
   - trigger: state
-    entity_id: binary_sensor.dwc_1_status
+    entity_id: binary_sensor.rdwc_1_status
     to: "off"
     for: "00:05:00"
   - trigger: numeric_state

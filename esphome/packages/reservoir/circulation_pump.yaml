@@ -1,0 +1,141 @@
+# Continuous circulation pump for a recirculating system (RDWC now, NFT later).
+#
+# Dosing and top-off pumps run briefly and are capped by a maximum on-time. This pump
+# should run all the time, so it is guarded differently (docs/control-logic.md):
+#   - it boots off; with auto circulation on it starts 15 s after boot and is kept
+#     running. With auto circulation off it can be switched by hand (priming, testing,
+#     flow calibration), and everything below still applies
+#   - a floor leak, a site overflow or a latched fault stops it and keeps it off
+#   - if flow stays below the minimum for 30 s while running (after a 30 s start-up
+#     grace), it is restarted once; if flow is still low it is stopped and a fault
+#     latches until reset (protects a dry-running pump; stops pushing into a blockage)
+#
+# Vars: res, res_name, circulation_pump_pin
+# Requires: ${res}_flow, ${res}_flow_min (reservoir/flow_hall.yaml),
+#           ${res}_site_overflow (reservoir/site_overflow.yaml),
+#           floor_leak (node/leak_sensor.yaml)
+# Provides: ${res}_circulation_pump, ${res}_mixing_ok, ${res}_circulation_problem
+
+globals:
+  - id: ${res}_circulation_fault_latched
+    type: bool
+    restore_value: true
+    initial_value: "false"
+  - id: ${res}_circulation_restarted
+    type: bool
+    initial_value: "false"
+  - id: ${res}_circulation_on_ms
+    type: uint32_t
+    initial_value: "0"
+  # 0 means "not currently in that state".
+  - id: ${res}_flow_low_since_ms
+    type: uint32_t
+    initial_value: "0"
+  - id: ${res}_flow_ok_since_ms
+    type: uint32_t
+    initial_value: "0"
+
+switch:
+  - platform: gpio
+    id: ${res}_circulation_pump
+    name: "${res_name} circulation pump"
+    pin: ${circulation_pump_pin}
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - lambda: |-
+          id(${res}_circulation_on_ms) = millis();
+          id(${res}_flow_low_since_ms) = 0;
+          id(${res}_flow_ok_since_ms) = 0;
+
+  - platform: template
+    id: ${res}_circulation_enabled
+    name: "${res_name} auto circulation"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+script:
+  - id: ${res}_circulation_restart
+    mode: single
+    then:
+      - switch.turn_off: ${res}_circulation_pump
+      - delay: 5s
+      - switch.turn_on: ${res}_circulation_pump
+
+interval:
+  - interval: 2s
+    then:
+      - lambda: |-
+          auto &pump = *id(${res}_circulation_pump);
+          bool blocked = id(${res}_circulation_fault_latched)
+                      || id(floor_leak).state
+                      || id(${res}_site_overflow).state;
+          if (blocked) {
+            id(${res}_circulation_restart).stop();
+            if (pump.state) pump.turn_off();
+            return;
+          }
+          if (id(${res}_circulation_restart).is_running()) return;
+          if (!pump.state) {
+            if (id(${res}_circulation_enabled).state && millis() > 15000) pump.turn_on();
+            return;
+          }
+
+          uint32_t now = millis();
+          bool flowing = id(${res}_flow).has_state()
+                      && id(${res}_flow).state >= id(${res}_flow_min).state;
+          if (flowing) {
+            id(${res}_flow_low_since_ms) = 0;
+            if (id(${res}_flow_ok_since_ms) == 0) id(${res}_flow_ok_since_ms) = now;
+            // A long healthy run earns back the one automatic restart.
+            if (now - id(${res}_flow_ok_since_ms) > 10 * 60 * 1000)
+              id(${res}_circulation_restarted) = false;
+            return;
+          }
+          id(${res}_flow_ok_since_ms) = 0;
+          if (now - id(${res}_circulation_on_ms) < 30 * 1000) return;  // start-up grace
+          if (id(${res}_flow_low_since_ms) == 0) {
+            id(${res}_flow_low_since_ms) = now;
+            return;
+          }
+          if (now - id(${res}_flow_low_since_ms) < 30 * 1000) return;
+          if (!id(${res}_circulation_restarted)) {
+            id(${res}_circulation_restarted) = true;
+            ESP_LOGW("circulation", "${res_name}: flow low, restarting pump");
+            id(${res}_circulation_restart).execute();
+            return;
+          }
+          id(${res}_circulation_fault_latched) = true;
+          pump.turn_off();
+          ESP_LOGE("circulation", "${res_name}: flow still low after restart, pump stopped");
+
+binary_sensor:
+  # True once the pump has delivered steady flow for 2 minutes. Top-off and pH dosing
+  # wait for it: without circulation, doses don't reach the sites and the control
+  # bucket's level doesn't reflect the loop.
+  - platform: template
+    id: ${res}_mixing_ok
+    name: "${res_name} circulating"
+    device_class: running
+    lambda: |-
+      return id(${res}_circulation_pump).state
+          && id(${res}_flow_ok_since_ms) != 0
+          && millis() - id(${res}_flow_ok_since_ms) > 2 * 60 * 1000;
+
+  - platform: template
+    id: ${res}_circulation_problem
+    name: "${res_name} circulation problem"
+    device_class: problem
+    lambda: |-
+      return id(${res}_circulation_fault_latched)
+          || (id(${res}_circulation_pump).state && id(${res}_flow_low_since_ms) != 0);
+
+button:
+  - platform: template
+    name: "${res_name} reset circulation fault"
+    entity_category: config
+    on_press:
+      - lambda: |-
+          id(${res}_circulation_fault_latched) = false;
+          id(${res}_circulation_restarted) = false;
+          ESP_LOGI("circulation", "${res_name}: circulation fault reset");

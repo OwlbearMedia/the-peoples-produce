@@ -4,17 +4,17 @@
 
 EZO circuits ship in UART mode (LED green). The firmware needs I2C mode (LED blue).
 
-**Reservoir A (default address 99), no tools needed:**
+**Default address 99, no tools needed** (the usual case: one pH probe per node):
 
 1. Disconnect power from the EZO.
 2. Connect the EZO's **PGND** pin to its **TX** pin with a jumper.
 3. Reconnect power. The LED changes from green to blue.
 4. Remove the jumper.
 
-**Reservoir B or later (non-default address):** use a 3.3 V USB-to-serial adapter on
-the EZO's TX/RX pins, 9600 baud, and send `I2C,49` followed by Enter (carriage return).
-The EZO switches to I2C mode at address 49 and reboots. Use the address listed for
-that reservoir in [hardware/dwc-node.md](hardware/dwc-node.md#i2c-and-modbus-addresses).
+**A second EZO-pH on the same node (non-default address):** use a 3.3 V
+USB-to-serial adapter on the EZO's TX/RX pins, 9600 baud, and send `I2C,49` followed
+by Enter (carriage return). The EZO switches to I2C mode at address 49 and reboots.
+Record the address in the node's hardware doc and pass it as `ph_i2c_address`.
 
 After connecting, check the node's boot log: the I2C scan should list the address.
 
@@ -51,8 +51,8 @@ The SEN0707 is factory calibrated. Its rated accuracy is ±0.2 mS/cm.
 
 ## Changing a DFRobot sensor's Modbus address
 
-Every sensor on the RS485 bus needs its own address. Before connecting Reservoir B's
-EC sensor, connect **only that sensor** to a USB-RS485 adapter and run:
+Every sensor on the RS485 bus needs its own address. Before connecting a second
+sensor to a node's bus, connect **only that sensor** to a USB-RS485 adapter and run:
 
 ```bash
 uv run tools/dfrobot_rs485.py --port /dev/tty.usbserial-XXXX set-address 2
@@ -67,3 +67,21 @@ Power-cycle it and confirm with `--address 2 read`.
 3. ml per second = volume ÷ (3 × presses).
 4. Set `<reservoir> pH-down dose time` so one dose is about 1 ml of diluted pH-down,
    then tune from how far each dose moves the pH.
+
+## Flow sensor
+
+The firmware assumes the YF-S201's nominal 450 pulses per liter. Individual sensors
+vary, so measure yours once the loop is plumbed:
+
+1. Turn **auto circulation** off. Close every site's feed valve but one, then
+   disconnect that site's feed line and point it into a measuring bucket, so all the
+   flow goes there.
+2. Switch the circulation pump on by hand for exactly 60 s, watching the
+   **Reservoir flow** reading. Keep an eye on the control bucket's level: the pump
+   intake must stay under water.
+3. Measured pulses per liter = 450 × (reading in L/min ÷ liters collected in 60 s).
+4. If it differs by more than about 5%, pass it as `flow_pulses_per_liter` in the node
+   config's reservoir vars.
+5. Reconnect the line, reopen the valves and rebalance them. Set **minimum flow** to
+   about half the normal reading, so a partial blockage still trips it but normal
+   variation doesn't.

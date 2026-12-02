@@ -1,0 +1,81 @@
+# Combines the crops chosen for each site that shares this reservoir's water.
+#
+# A DWC reservoir has one site; an RDWC loop has several sites on one solution. Each
+# site's crop select (reservoir/site_crop.yaml) records its crop's pH and EC ranges in
+# a slot here. The reservoir's setpoints are then set to where all chosen ranges
+# overlap: pH target in the middle of the shared pH range, pH alarm band half its
+# width, EC limits the shared EC range. If the crops don't overlap by at least the
+# minimums below, the setpoints are left alone and "crop conflict" is raised.
+#
+# Vars: res, res_name
+# Requires: ${res}_ph_target, ${res}_ph_alarm_band, ${res}_ec_low, ${res}_ec_high
+#           (reservoir/core.yaml)
+# Provides: ${res}_crop_slots, ${res}_apply_crops (script), ${res}_crop_conflict
+
+globals:
+  # One slot per site, indexed by the site's site_index (0-5).
+  # Each slot: {in use, pH min, pH max, EC min, EC max}. No initial_value: the global
+  # is zero-initialized, so every slot starts unused (an explicit "{}" is ambiguous
+  # between GlobalsComponent's constructors).
+  - id: ${res}_crop_slots
+    type: std::array<std::array<float, 5>, 6>
+  - id: ${res}_crop_conflict_state
+    type: bool
+    initial_value: "false"
+
+script:
+  # apply = false only re-checks for a conflict, used at boot so hand-tuned setpoints
+  # are kept.
+  - id: ${res}_apply_crops
+    parameters:
+      apply: bool
+    then:
+      - lambda: |-
+          // Smallest shared range worth running on. A narrower pH overlap would put the
+          // alarm band inside the default dosing deadband.
+          const float MIN_PH_OVERLAP = 0.3f;
+          const float MIN_EC_OVERLAP = 0.2f;
+
+          float ph_lo = -INFINITY, ph_hi = INFINITY, ec_lo = -INFINITY, ec_hi = INFINITY;
+          int sites = 0;
+          for (const auto &slot : id(${res}_crop_slots)) {
+            if (slot[0] == 0.0f) continue;
+            sites++;
+            ph_lo = std::max(ph_lo, slot[1]);
+            ph_hi = std::min(ph_hi, slot[2]);
+            ec_lo = std::max(ec_lo, slot[3]);
+            ec_hi = std::min(ec_hi, slot[4]);
+          }
+          if (sites == 0) {
+            id(${res}_crop_conflict_state) = false;
+            return;
+          }
+          bool fits = ph_hi - ph_lo >= MIN_PH_OVERLAP - 0.001f
+                   && ec_hi - ec_lo >= MIN_EC_OVERLAP - 0.001f;
+          id(${res}_crop_conflict_state) = !fits;
+          if (!fits) {
+            ESP_LOGW("crops", "${res_name}: chosen crops don't overlap enough "
+                     "(pH %.2f-%.2f, EC %.2f-%.2f); setpoints unchanged", ph_lo, ph_hi, ec_lo, ec_hi);
+            return;
+          }
+          if (!apply) return;
+
+          auto snap = [](float v) { return std::round(v / 0.05f) * 0.05f; };
+          auto set = [](number::Number *n, float v) {
+            auto call = n->make_call();
+            call.set_value(v);
+            call.perform();
+          };
+          set(id(${res}_ph_target), snap((ph_lo + ph_hi) / 2));
+          set(id(${res}_ph_alarm_band), std::max(0.1f, snap((ph_hi - ph_lo) / 2)));
+          set(id(${res}_ec_low), ec_lo);
+          set(id(${res}_ec_high), ec_hi);
+          ESP_LOGI("crops", "${res_name}: %d site(s), pH %.2f-%.2f, EC %.2f-%.2f",
+                   sites, ph_lo, ph_hi, ec_lo, ec_hi);
+
+binary_sensor:
+  - platform: template
+    id: ${res}_crop_conflict
+    name: "${res_name} crop conflict"
+    device_class: problem
+    lambda: return id(${res}_crop_conflict_state);

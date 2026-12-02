@@ -1,15 +1,17 @@
 # Crop profiles
 
-Each reservoir has a **crop profile** select. Choosing a profile fills in that
-reservoir's pH target, pH alarm band and EC limits. Setpoints can then be tuned by
-hand; the select keeps showing the last profile applied.
+Each **site** (plant position) has a **crop profile** select. A DWC bucket is a single
+site; an RDWC loop has several sharing one solution. Choosing a crop fills in the
+reservoir's pH target, pH alarm band and EC limits from where all its sites' crops
+overlap. Setpoints can then be tuned by hand; each select keeps showing the last crop
+chosen.
 
 ## Where the data lives
 
 - [`crops/crops.yaml`](../crops/crops.yaml) is the crop database and the single source
   of truth. Every crop records what each source says, the range we chose, and why.
 - [`tools/gen_crop_profiles.py`](../tools/gen_crop_profiles.py) turns it into the
-  firmware package `esphome/packages/reservoir/crop_profile.yaml` and the table below.
+  firmware package `esphome/packages/reservoir/site_crop.yaml` and the tables below.
   Both are generated; don't edit them by hand.
 - `tools/validate.sh` fails if the generated files are out of date.
 
@@ -21,12 +23,22 @@ this project keeps its own, with every number traceable to a source. See
 
 ## How a profile maps to setpoints
 
+First the sites' ranges are combined: the shared pH range is where every site's
+crop pH range overlaps, and the same for EC. With one site, that's just its crop's
+ranges. Then:
+
 | Setpoint | Value |
 |---|---|
-| pH target | Middle of the crop's pH range, rounded to 0.05 |
-| pH alarm band | Half the pH range, so "pH out of range" means outside the crop's range |
-| EC low / high limits | The crop's (or stage's) EC range |
+| pH target | Middle of the shared pH range, rounded to 0.05 |
+| pH alarm band | Half the shared pH range, so "pH out of range" means outside it |
+| EC low / high limits | The shared EC range |
 | pH dosing deadband, water temperature limit | Not set by profiles; shared defaults |
+
+If the crops share less than **0.3 pH** or **0.2 mS/cm**, the setpoints are left as
+they were and **crop conflict** is raised. Narrower than 0.3 pH would put the alarm
+band inside the default dosing deadband. Every crop's own range must be at least that
+wide, which the generator checks. Setting a site back to "Not set" removes it from the
+calculation. Logic: [`crop_sites.yaml`](../esphome/packages/reservoir/crop_sites.yaml).
 
 ## Current profiles
 
@@ -41,6 +53,18 @@ this project keeps its own, with every number traceable to a source. See
 Recorded but not in the firmware:
 
 - **Pepper** (conflicting): EC recommendations for established plants range from 0.8 to 3.5 and barely overlap. Needs a research source (ideally DWC or NFT, bell and hot separately) before it can be activated.
+
+### Which crops can share one solution
+
+Pairs of different crops on one reservoir or RDWC loop, using the overlap rule above (at least 0.3 pH and 0.2 mS/cm shared). Stages of the same crop are left out.
+
+| Crop | Crop | Shared range |
+|---|---|---|
+| Tomato - vegetative | Broccoli | ❌ EC doesn't overlap enough |
+| Tomato - vegetative | Brussels sprouts | ❌ EC doesn't overlap enough |
+| Tomato - fruiting | Broccoli | ✅ pH 6.00-6.50, EC 2.8-3.2 |
+| Tomato - fruiting | Brussels sprouts | ✅ pH 6.20-6.50, EC 2.5-3.0 |
+| Broccoli | Brussels sprouts | ✅ pH 6.20-6.50, EC 2.8-3.0 |
 <!-- END GENERATED: crop table -->
 
 ## Research rules

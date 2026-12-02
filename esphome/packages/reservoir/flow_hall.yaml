@@ -1,0 +1,44 @@
+# Flow rate from a Hall-effect flow sensor (YF-S201 type) on a circulation line.
+# Only plastic and a magnet touch the water, so it doesn't count toward the isolation
+# rule (docs/sensors-and-isolation.md).
+#
+# The sensor's output idles at its supply voltage. Power it from 5 V and bring the
+# output to the ESP32 through a 10 kΩ / 20 kΩ divider (docs/hardware/rdwc-node.md).
+#
+# Vars: res, res_name, flow_pin, flow_pulses_per_liter (optional)
+# Provides: ${res}_flow, ${res}_flow_min
+
+defaults:
+  # YF-S201 nominal: 7.5 Hz per L/min. Measure yours (docs/calibration.md).
+  flow_pulses_per_liter: "450"
+
+sensor:
+  - platform: pulse_meter
+    id: ${res}_flow
+    name: "${res_name} flow"
+    pin:
+      number: ${flow_pin}
+      mode: input
+    internal_filter: 1ms
+    # Report zero soon after the pulses stop, so a stopped flow is seen quickly.
+    timeout: 5s
+    unit_of_measurement: "L/min"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      # pulse_meter reports pulses per minute.
+      - lambda: return x / ${flow_pulses_per_liter};
+
+number:
+  - platform: template
+    id: ${res}_flow_min
+    name: "${res_name} minimum flow"
+    entity_category: config
+    mode: box
+    optimistic: true
+    restore_value: true
+    min_value: 0.2
+    max_value: 20
+    step: 0.1
+    initial_value: 1.0
+    unit_of_measurement: "L/min"

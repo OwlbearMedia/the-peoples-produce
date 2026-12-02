@@ -1,0 +1,64 @@
+# Node rdwc-1: recirculating DWC. A 5 gal control bucket between two 5 gal site
+# buckets, all sharing one nutrient solution.
+#
+# The control bucket holds the probes, level switches, pump intake and the top-off and
+# pH-down outlets. Phase 1 runs the control bucket and site 1. Site 2 is plumbing plus
+# its crop select: uncomment the site_2 block and delete its PLANNED marker lines.
+# tools/validate.sh checks planned blocks as if enabled.
+# Pin map, plumbing and wiring: docs/hardware/rdwc-node.md
+
+substitutions:
+  node_name: rdwc-1
+  node_friendly_name: "RDWC 1"
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+packages:
+  base: !include packages/node/base.yaml
+  i2c: !include packages/node/i2c.yaml
+  rs485: !include packages/node/rs485.yaml
+  climate: !include packages/node/climate_sht4x.yaml
+  topoff_tank: !include
+    file: packages/node/topoff_tank.yaml
+    vars:
+      topoff_tank_low_pin: GPIO18
+  leak: !include
+    file: packages/node/leak_sensor.yaml
+    vars:
+      leak_pin: GPIO19
+
+  reservoir: !include
+    file: packages/systems/rdwc_loop.yaml
+    vars:
+      res: res
+      res_name: "Reservoir"
+      ph_i2c_address: "99"     # EZO-pH factory default (0x63)
+      ec_modbus_address: "1"   # SEN0707 factory default
+      level_low_pin: GPIO32
+      level_high_pin: GPIO33
+      topoff_pump_pin: GPIO25
+      ph_down_pump_pin: GPIO26
+      circulation_pump_pin: GPIO13
+      flow_pin: GPIO34         # input only; via a 10k/20k divider from the 5 V sensor
+      site_overflow_pin: GPIO27
+
+  site_1: !include
+    file: packages/reservoir/site_crop.yaml
+    vars:
+      res: res
+      site: site_1
+      site_name: "Site 1"
+      site_index: "0"
+
+  # BEGIN PLANNED: site_2
+  # site_2: !include
+  #   file: packages/reservoir/site_crop.yaml
+  #   vars:
+  #     res: res
+  #     site: site_2
+  #     site_name: "Site 2"
+  #     site_index: "1"
+  # END PLANNED: site_2

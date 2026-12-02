@@ -7,11 +7,15 @@
 #   - a daily cap on the number of fills
 #   - a hardware watchdog turns the pump off even if the fill logic misbehaves
 #   - no fill while the top-off tank is low, the floor is wet or the level switches disagree
+#   - no fill unless the solution is mixing normally (${res}_mixing_ok): in a
+#     recirculating system the control bucket's level only reflects the loop while
+#     the pump runs steadily
 #
 # Vars: res, res_name, topoff_pump_pin
 # Requires: ${res}_water_at_low, ${res}_water_at_high, ${res}_level_fault
 #           (reservoir/level_dual_switch.yaml), topoff_tank_low (node/topoff_tank.yaml),
-#           floor_leak (node/leak_sensor.yaml)
+#           floor_leak (node/leak_sensor.yaml),
+#           ${res}_mixing_ok (always on for DWC; circulation_pump.yaml for RDWC)
 # Provides: ${res}_topoff_pump, ${res}_topoff_fill, ${res}_last_topoff_ms, ${res}_topoff_problem
 
 globals:
@@ -139,6 +143,7 @@ interval:
                   && !id(${res}_level_fault).state
                   && !id(topoff_tank_low).state
                   && !id(floor_leak).state
+                  && id(${res}_mixing_ok).state
                   && id(${res}_fills_today) < (int) id(${res}_topoff_max_fills_per_day).state;
           then:
             - script.execute: ${res}_topoff_fill
